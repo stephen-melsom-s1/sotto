@@ -45,6 +45,7 @@ enum SelfTest {
             while try model.store.fetchTranscripts().contains(where: { [.queued, .transcribing].contains($0.status) }) {
                 try await Task.sleep(for: .milliseconds(200))
             }
+            lines.append(try await sidebar(model))
             for transcript in try model.store.fetchTranscripts() {
                 lines.append("\(transcript.title): \(transcript.status.rawValue) \(transcript.duration ?? 0)s \(transcript.error ?? "")")
                 if transcript.status == .done { lines.append(await playback(of: transcript)) }
@@ -68,6 +69,26 @@ enum SelfTest {
         }
         try? lines.joined(separator: "\n").appending("\n").write(to: report, atomically: true, encoding: .utf8)
         if environment["SOTTO_SELF_TEST_STAY"] == nil { NSApp.terminate(nil) }
+    }
+
+    /// Selects each sidebar row as a click would. SwiftUI ignores clicks, without a warning, if the row and selection types differ.
+    private static func sidebar(_ model: AppModel) async throws -> String {
+        func table(in view: NSView) -> NSTableView? {
+            view as? NSTableView ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+        guard let table = NSApp.windows.lazy.compactMap({ $0.contentView.flatMap { table(in: $0) } }).first else {
+            return "sidebar: not found"
+        }
+        let ids = try model.store.fetchTranscripts().map(\.id)
+        var opened = 0
+        for (row, id) in ids.enumerated() {
+            model.selection = nil
+            try await Task.sleep(for: .milliseconds(300))
+            table.selectRowIndexes([row], byExtendingSelection: false)
+            try await Task.sleep(for: .milliseconds(300))
+            if model.selection == id { opened += 1 }
+        }
+        return "sidebar: \(opened) of \(ids.count) rows open when selected"
     }
 
     private static func playback(of transcript: Transcript) async -> String {

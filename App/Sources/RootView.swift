@@ -9,7 +9,7 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(transcripts, selection: $model.selection) { transcript in
+            List(transcripts, id: \.id!, selection: $model.selection) { transcript in
                 TranscriptRow(transcript: transcript)
                     .contextMenu {
                         if transcript.status == .done || transcript.status == .failed {
