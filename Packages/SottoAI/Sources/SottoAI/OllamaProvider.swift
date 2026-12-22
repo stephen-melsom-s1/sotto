@@ -5,10 +5,13 @@ public struct OllamaProvider: LLMProvider {
 
     let model: String
     let baseURL: URL
+    let contextTokens: Int
 
-    public init(model: String, baseURL: URL = Self.defaultBaseURL) {
+    /// `contextTokens` has to hold the prompt and the reply. Larger values use more memory.
+    public init(model: String, baseURL: URL = Self.defaultBaseURL, contextTokens: Int = 32768) {
         self.model = model
         self.baseURL = baseURL
+        self.contextTokens = contextTokens
     }
 
     public func stream(system: String, messages: [ChatMessage]) -> AsyncThrowingStream<String, any Error> {
@@ -16,7 +19,9 @@ public struct OllamaProvider: LLMProvider {
             var request = URLRequest(url: baseURL.appending(path: "api/chat"))
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(ChatRequest(model: model, system: system, messages: messages))
+            request.httpBody = try JSONEncoder().encode(
+                ChatRequest(model: model, system: system, messages: messages, contextTokens: contextTokens)
+            )
             // Nothing arrives until the model has loaded and read the whole prompt, which can take minutes.
             request.timeoutInterval = 900
 
@@ -95,8 +100,8 @@ struct ChatChunk: Decodable {
 struct ChatRequest: Encodable {
     struct Message: Encodable { var role, content: String }
     struct Options: Encodable {
-        var contextLength: Int
-        enum CodingKeys: String, CodingKey { case contextLength = "num_ctx" }
+        var contextTokens: Int
+        enum CodingKeys: String, CodingKey { case contextTokens = "num_ctx" }
     }
 
     var model: String
@@ -107,20 +112,11 @@ struct ChatRequest: Encodable {
     var truncate = false
     var shift = false
 
-    init(model: String, system: String, messages: [ChatMessage]) {
+    init(model: String, system: String, messages: [ChatMessage], contextTokens: Int) {
         self.model = model
         self.messages = [Message(role: "system", content: system)]
             + messages.map { Message(role: $0.role.rawValue, content: $0.text) }
-        options = Options(contextLength: Self.contextLength(characters: self.messages.reduce(0) { $0 + $1.content.count }))
-    }
-
-    /// Ollama's default context can be as small as 4k tokens, so ask for what the prompt needs: a cautious 3 characters
-    /// per token plus room for the reply. Powers of two, because Ollama reloads the model whenever the size changes.
-    static func contextLength(characters: Int) -> Int {
-        let needed = characters / 3 + 4096
-        var length = 8192
-        while length < needed { length *= 2 }
-        return length
+        options = Options(contextTokens: contextTokens)
     }
 }
 
