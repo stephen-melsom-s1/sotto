@@ -15,7 +15,8 @@ build=(swift build --package-path "$ROOT/App" -c release --product Sotto --sdk "
 BIN="$("${build[@]}" --show-bin-path)/Sotto"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$ROOT/App/AppIcon.icns" "$APP/Contents/Resources/"
 cp "$BIN" "$APP/Contents/MacOS/Sotto"
 cp "$ROOT/App/Info.plist" "$APP/Contents/Info.plist"
 # A stable identity is what lets macOS remember permissions across rebuilds; ad-hoc signing doesn't have one.
