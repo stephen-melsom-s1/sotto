@@ -14,6 +14,8 @@ import UniformTypeIdentifiers
 
     let store: TranscriptStore
     let recorder: RecorderModel
+    let preferences = Preferences()
+    let dictation: Dictation
     let folder: URL
 
     private(set) var models = Models.notLoaded
@@ -28,6 +30,7 @@ import UniformTypeIdentifiers
         store = try TranscriptStore(path: databasePath)
         folder = URL(filePath: databasePath).deletingLastPathComponent()
         recorder = RecorderModel(store: store, folder: folder.appending(path: "Recordings", directoryHint: .isDirectory))
+        dictation = Dictation(preferences: preferences)
         try store.recoverInterrupted()
         recorder.onChange = { [weak self] id in
             self?.selection = id
