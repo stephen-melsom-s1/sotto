@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "SottoSpeech", targets: ["SottoSpeech"]),
+        .library(name: "SottoCapture", targets: ["SottoCapture"]),
         .executable(name: "sotto-cli", targets: ["sotto-cli"]),
     ],
     dependencies: [
@@ -14,6 +15,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "SottoSpeech", dependencies: [.product(name: "FluidAudio", package: "FluidAudio")]),
+        .target(name: "SottoCapture"),
         .executableTarget(name: "sotto-cli", dependencies: ["SottoSpeech"]),
         .testTarget(name: "SottoSpeechTests", dependencies: ["SottoSpeech"]),
     ]

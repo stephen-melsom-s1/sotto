@@ -1,0 +1,16 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+// Separate from SottoKit because the app needs an older SDK than the default; build it with scripts/build-app.sh.
+let package = Package(
+    name: "Sotto",
+    platforms: [.macOS(.v26)],
+    dependencies: [.package(path: "../Packages/SottoKit")],
+    targets: [
+        .executableTarget(
+            name: "Sotto",
+            dependencies: [.product(name: "SottoCapture", package: "SottoKit")],
+            path: "Sources",
+            swiftSettings: [.defaultIsolation(MainActor.self)])
+    ]
+)
