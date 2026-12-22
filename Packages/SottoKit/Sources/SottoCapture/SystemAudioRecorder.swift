@@ -39,6 +39,12 @@ final class SystemAudioRecorder {
         guard deviceListener != nil else { return }
         capture?.stop()
         capture = try? TapCapture(writer: writer)
+        guard capture == nil else { return }
+        // The new device may need a moment. Until then this track is silent.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if let self, capture == nil { restart() }
+        }
     }
 }
 

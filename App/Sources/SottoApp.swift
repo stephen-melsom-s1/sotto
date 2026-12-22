@@ -53,6 +53,18 @@ import SwiftUI
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static weak var recorder: RecorderModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let recorder = Self.recorder, recorder.isRecording else { return .terminateNow }
+        guard AppModel.confirm(
+            "Stop recording and quit?", "What was recorded so far is kept, and transcribed the next time you open Sotto.",
+            action: "Stop and Quit")
+        else { return .terminateCancel }
+        recorder.stop()
+        return .terminateNow
+    }
+
     /// Recording and dictation carry on from the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

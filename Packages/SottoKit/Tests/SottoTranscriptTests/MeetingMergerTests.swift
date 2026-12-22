@@ -46,6 +46,7 @@ struct MeetingMergerTests {
     ("Done. Uh, next one", "Done. Next one"),
     ("The umbrella is here", "The umbrella is here"),
     ("Um", ""),
+    ("Go to the ER with 10mm bolts", "Go to the ER with 10mm bolts"),
 ])
 func removesFillerWords(input: String, expected: String) {
     #expect(FillerWords.removed(from: input) == expected)

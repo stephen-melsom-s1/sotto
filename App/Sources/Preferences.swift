@@ -72,18 +72,22 @@ import SottoAI
     var ollamaModel = defaults.string(forKey: "ollamaModel") ?? "" {
         didSet { Self.defaults.set(ollamaModel, forKey: "ollamaModel") }
     }
-    /// Not in Settings; for an Ollama elsewhere: `defaults write com.stephenmelsom.sotto ollamaURL http://…`.
-    let ollamaURL = defaults.string(forKey: "ollamaURL").flatMap(URL.init) ?? OllamaProvider.defaultBaseURL
+    /// Not in Settings; for another port: `defaults write com.stephenmelsom.sotto ollamaURL http://localhost:…`.
+    /// Other machines are ignored, because Settings promises that Ollama keeps text on this Mac.
+    let ollamaURL = defaults.string(forKey: "ollamaURL").flatMap(URL.init).flatMap {
+        ["localhost", "127.0.0.1"].contains($0.host()) ? $0 : nil
+    } ?? OllamaProvider.defaultBaseURL
     var customPrompts = defaults.data(forKey: "customPrompts").flatMap { try? JSONDecoder().decode([PromptTemplate].self, from: $0) } ?? [] {
         didSet { Self.defaults.set(try? JSONEncoder().encode(customPrompts), forKey: "customPrompts") }
     }
-    var cleansUpDictation = defaults.bool(forKey: "cleansUpDictation") {
-        didSet { Self.defaults.set(cleansUpDictation, forKey: "cleansUpDictation") }
+    /// Separate from `aiProvider`, so picking Bedrock for one transcript never starts sending dictation there.
+    var dictationCleanup = defaults.string(forKey: "dictationCleanup").flatMap(AIProvider.init) {
+        didSet { Self.defaults.set(dictationCleanup?.rawValue, forKey: "dictationCleanup") }
     }
 
-    /// What is missing before AI can be used.
-    var aiProblem: String? {
-        switch aiProvider {
+    /// What is missing before `provider` can be used.
+    func problem(with provider: AIProvider) -> String? {
+        switch provider {
         case .bedrock where awsProfile.isEmpty: "Choose an AWS profile first."
         case .bedrock where awsRegion.isEmpty || bedrockModel.isEmpty: "Enter a region and a model first."
         case .ollama where ollamaModel.isEmpty: "Choose an Ollama model first."
@@ -92,13 +96,13 @@ import SottoAI
     }
 
     /// Where text is sent, in words.
-    var destination: String {
-        aiProvider == .bedrock ? "Bedrock · \(bedrockModel) · \(awsProfile), \(awsRegion)" : "Ollama · \(ollamaModel)"
+    func destination(of provider: AIProvider) -> String {
+        provider == .bedrock ? "Bedrock · \(bedrockModel) · \(awsProfile), \(awsRegion)" : "Ollama · \(ollamaModel)"
     }
 
-    func provider() throws -> any LLMProvider {
-        if let aiProblem { throw AIError.other(aiProblem) }
-        switch aiProvider {
+    func makeProvider(_ provider: AIProvider) throws -> any LLMProvider {
+        if let problem = problem(with: provider) { throw AIError.other(problem) }
+        switch provider {
         case .bedrock: return BedrockProvider(profile: awsProfile, region: awsRegion, modelID: bedrockModel)
         case .ollama: return OllamaProvider(model: ollamaModel, baseURL: ollamaURL)
         }
@@ -107,6 +111,6 @@ import SottoAI
     func assistant() throws -> TranscriptAssistant {
         // About three characters per token, leaving room for the reply: Ollama gets a 32k-token window, Bedrock's
         // models have at least 200k.
-        TranscriptAssistant(provider: try provider(), characterLimit: aiProvider == .bedrock ? 450_000 : 75_000)
+        TranscriptAssistant(provider: try makeProvider(aiProvider), characterLimit: aiProvider == .bedrock ? 450_000 : 75_000)
     }
 }

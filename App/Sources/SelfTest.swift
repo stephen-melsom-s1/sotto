@@ -2,6 +2,7 @@ import AppKit
 import SottoAI
 import SottoExport
 import SottoStore
+import SwiftUI
 
 /// Lets scripts check the real app, permissions included, on a temporary library. Set with `open --env`:
 /// - `SOTTO_DB`: the library to use.
@@ -9,13 +10,17 @@ import SottoStore
 /// - `SOTTO_SELF_TEST_FILES`: files to transcribe, one per line. Without it, records five seconds instead.
 /// - `SOTTO_SELF_TEST_DICTATION`: dictate for five seconds instead, without typing the result anywhere.
 /// - `SOTTO_SELF_TEST_AI`: also summarize the first transcript. Choose the provider with `--args -aiProvider ollama …`.
+/// - `SOTTO_SELF_TEST_SETTINGS`: also show this settings tab (general, ai or dictation) in a window of its own.
 /// - `SOTTO_SELF_TEST_STAY`: keep the app open afterwards.
 ///
 /// Not command-line arguments: AppKit takes those for documents to open, and then no window appears.
 enum SelfTest {
     static func runIfRequested(_ model: AppModel) async {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["SOTTO_DB"] != nil, let report = environment["SOTTO_SELF_TEST"].map({ URL(filePath: $0) }) else { return }
+        // Never on the real library.
+        guard TranscriptStore.defaultPath() != TranscriptStore.defaultPath(environment: [:]),
+            let report = environment["SOTTO_SELF_TEST"].map({ URL(filePath: $0) })
+        else { return }
         var lines: [String] = []
         if let files = environment["SOTTO_SELF_TEST_FILES"] {
             model.add(files.split(separator: "\n").map { URL(filePath: String($0)) })
@@ -56,6 +61,11 @@ enum SelfTest {
                 lines.append("summary: \(try model.store.fetchDetail(of: id)?.outputs.first?.text ?? "none") \(assistant.error ?? "")")
             }
         } catch { lines.append("error: \(error.localizedDescription)") }
+        if let tab = environment["SOTTO_SELF_TEST_SETTINGS"] {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model, tab: tab)))
+            window.isReleasedWhenClosed = false
+            window.makeKeyAndOrderFront(nil)
+        }
         try? lines.joined(separator: "\n").appending("\n").write(to: report, atomically: true, encoding: .utf8)
         if environment["SOTTO_SELF_TEST_STAY"] == nil { NSApp.terminate(nil) }
     }

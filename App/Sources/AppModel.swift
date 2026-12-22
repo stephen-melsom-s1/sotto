@@ -36,6 +36,7 @@ import UniformTypeIdentifiers
             self?.selection = id
             self?.processQueue()
         }
+        AppDelegate.recorder = recorder
         processQueue()
     }
 
@@ -66,14 +67,37 @@ import UniformTypeIdentifiers
         if panel.runModal() == .OK { add(panel.urls) }
     }
 
-    func retry(_ id: Int64) {
+    /// Transcribes again, asking first if that would replace a transcript.
+    func retry(_ transcript: Transcript) {
+        guard let id = transcript.id else { return }
+        if transcript.status == .done {
+            guard Self.confirm(
+                "Transcribe “\(transcript.title)” again?",
+                "This replaces the text, including your edits and speaker names.", action: "Transcribe Again")
+            else { return }
+        }
         attempt { try store.enqueue(id) }
         processQueue()
     }
 
-    /// Deletes a transcript, and the audio if Sotto made it. Files the user added are left alone.
+    static func confirm(_ question: String, _ detail: String, action: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = question
+        alert.informativeText = detail
+        alert.addButton(withTitle: action).hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// Deletes a transcript, and moves the audio to the Trash if Sotto made it. Files the user added are left alone.
     func delete(_ transcript: Transcript) {
         guard let id = transcript.id, transcript.status != .recording else { return }
+        guard Self.confirm(
+            "Delete “\(transcript.title)”?",
+            "The transcript, your edits and any summaries can't be recovered. "
+                + (transcript.source == .meeting ? "The recording moves to the Trash." : "The original file stays where it is."),
+            action: "Delete")
+        else { return }
         attempt {
             try store.delete(id)
             let owned = transcript.source == .meeting
@@ -134,11 +158,14 @@ import UniformTypeIdentifiers
             return try await engine.transcribeMeeting(microphone: URL(filePath: microphone), system: audio)
         }
         let result = try await engine.transcribe(file: audio)
-        if let id = transcript.id, transcript.playbackPath == nil, try await !AudioDecoder.isPlayable(audio) {
-            let copy = folder.appending(path: "Converted/\(id).m4a")
-            try await AudioDecoder.convert(audio, to: copy)
-            try store.setPlaybackPath(copy.path(percentEncoded: false), for: id)
-        }
+        // Without a playable copy the transcript is still worth having.
+        do {
+            if let id = transcript.id, transcript.playbackPath == nil, try await !AudioDecoder.isPlayable(audio) {
+                let copy = folder.appending(path: "Converted/\(id).m4a")
+                try await AudioDecoder.convert(audio, to: copy)
+                try store.setPlaybackPath(copy.path(percentEncoded: false), for: id)
+            }
+        } catch { alert = "\(transcript.title) can't be played: \(error.localizedDescription)" }
         return result
     }
 }

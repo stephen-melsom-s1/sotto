@@ -65,6 +65,7 @@ public struct StoredSegment: Codable, Sendable, Identifiable, Equatable, Fetchab
 
     mutating func replaceText(with text: String) {
         words = Retiming.words(for: text, from: words)
+        start = words.first?.start ?? start
         self.text = words.map(\.text).joined(separator: " ")
     }
 

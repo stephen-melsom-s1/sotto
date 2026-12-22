@@ -20,7 +20,7 @@ import SwiftUI
         start(preferences) { assistant in
             assistant.run(template, transcript: TranscriptExporter.prompt(segments: detail.exportSegments))
         } finish: { text in
-            try store.add(AIOutput(transcriptId: id, prompt: template.name, model: preferences.destination, text: text))
+            try store.add(AIOutput(transcriptId: id, prompt: template.name, model: preferences.destination(of: preferences.aiProvider), text: text))
         }
     }
 
@@ -30,7 +30,9 @@ import SwiftUI
         start(preferences) { assistant in
             assistant.chat(history: history, transcript: TranscriptExporter.prompt(segments: detail.exportSegments))
         } finish: { [weak self] text in
-            self?.history.append(ChatMessage(role: .assistant, text: text))
+            // Cleared while the answer was coming in.
+            guard let self, self.history == history else { return }
+            self.history.append(ChatMessage(role: .assistant, text: text))
         }
     }
 
@@ -99,7 +101,7 @@ struct AssistantPanel: View {
         .onDisappear { assistant.stop() }
     }
 
-    private var isReady: Bool { model.preferences.aiProblem == nil && !assistant.isBusy }
+    private var isReady: Bool { model.preferences.problem(with: model.preferences.aiProvider) == nil && !assistant.isBusy }
 
     private var prompts: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -196,13 +198,12 @@ private struct Destination: View {
                 ForEach(Preferences.AIProvider.allCases) { Text($0.name).tag($0) }
             }
             .pickerStyle(.segmented)
-            if let problem = preferences.aiProblem {
+            if let problem = preferences.problem(with: preferences.aiProvider) {
                 Label(problem, systemImage: "exclamationmark.triangle")
                 SettingsLink { Text("Open Settings…") }.buttonStyle(.link)
             } else {
                 Text(preferences.aiProvider == .bedrock
-                    ? "The transcript's text goes to \(preferences.destination)." : (preferences.ollamaURL.host() == "localhost" ? "Stays on this Mac, with \(preferences.ollamaModel)."
-                        : "The transcript's text goes to \(preferences.ollamaURL.absoluteString)."))
+                    ? "The transcript's text goes to \(preferences.destination(of: .bedrock))." : "Stays on this Mac, with \(preferences.ollamaModel).")
             }
         }
         .font(.caption)

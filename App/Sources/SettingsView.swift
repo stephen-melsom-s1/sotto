@@ -3,12 +3,13 @@ import SwiftUI
 
 struct SettingsView: View {
     let model: AppModel
+    @State var tab = "general"
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gear") { GeneralSettings(model: model) }
-            Tab("AI", systemImage: "sparkles") { AISettings(preferences: model.preferences) }
-            Tab("Dictation", systemImage: "mic") {
+        TabView(selection: $tab) {
+            Tab("General", systemImage: "gear", value: "general") { GeneralSettings(model: model) }
+            Tab("AI", systemImage: "sparkles", value: "ai") { AISettings(preferences: model.preferences) }
+            Tab("Dictation", systemImage: "mic", value: "dictation") {
                 DictationSettings(preferences: model.preferences, dictation: model.dictation)
             }
         }
@@ -60,9 +61,13 @@ private struct DictationSettings: View {
                     ForEach(Preferences.DictationKey.allCases) { Text($0.name).tag($0) }
                 }
                 Toggle("Leave out \u{201C}um\u{201D} and \u{201C}uh\u{201D}", isOn: $preferences.removesFillerWords)
-                Toggle("Clean up with AI before typing", isOn: $preferences.cleansUpDictation)
-                if preferences.cleansUpDictation {
-                    Text(preferences.aiProblem ?? "Slower. What you dictate goes to \(preferences.destination).")
+                Picker("Clean up with AI before typing", selection: $preferences.dictationCleanup) {
+                    Text("Off").tag(Preferences.AIProvider?.none)
+                    ForEach(Preferences.AIProvider.allCases) { Text($0.name).tag(Optional($0)) }
+                }
+                if let provider = preferences.dictationCleanup {
+                    Text(preferences.problem(with: provider)
+                        ?? "Slower. Everything you dictate goes to \(preferences.destination(of: provider)).")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } footer: {

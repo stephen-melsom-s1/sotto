@@ -50,6 +50,13 @@ struct TranscriptStoreTests {
         #expect(try store.fetchTranscripts(matching: "forecast").isEmpty)
     }
 
+    @Test func removingTheFirstWordsMovesTheStart() throws {
+        let id = try finished("A", [Segment(speaker: nil, words: words("so well hello there", at: 10))])
+        let segment = try #require(try store.fetchDetail(of: id)?.segments.first?.id)
+        try store.setText("hello there", ofSegment: segment)
+        #expect(try store.fetchDetail(of: id)?.segments.first?.start == 12)
+    }
+
     @Test func emptyTextDeletesTheSegment() throws {
         let id = try finished("A", [Segment(speaker: nil, words: words("noise"))])
         let segment = try #require(try store.fetchDetail(of: id)?.segments.first?.id)

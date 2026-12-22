@@ -44,19 +44,18 @@ public final class Microphone {
         try engine.start()
     }
 
-    private func restart(attempts: Int = 5) {
+    private func restart() {
         guard observer != nil else { return }
         stop()
         do {
             try start()
         } catch {
-            // The new device may need a moment. Until then this track is silent.
+            // Unplugged, or the new device needs a moment. Until then this track is silent.
             stop()
-            guard attempts > 1 else { return }
-            observer = NSObject()
+            observer = NSObject()  // Not stopped by the user, so keep trying.
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1))
-                self?.restart(attempts: attempts - 1)
+                self?.restart()
             }
         }
     }

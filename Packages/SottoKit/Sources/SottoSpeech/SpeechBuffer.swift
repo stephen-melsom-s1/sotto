@@ -16,7 +16,8 @@ public final class SpeechBuffer: Sendable {
 
     public func append(_ buffer: AVAudioPCMBuffer) {
         guard let channels = buffer.floatChannelData else { return }
-        let samples = Array(UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength)))
+        // The first channel. Interleaved audio has the others in between.
+        let samples = (0..<Int(buffer.frameLength)).map { channels[0][$0 * buffer.stride] }
         let rate = buffer.format.sampleRate
         runs.withLock { runs in
             if runs.last?.rate == rate {

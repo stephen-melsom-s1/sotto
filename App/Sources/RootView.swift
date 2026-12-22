@@ -13,9 +13,9 @@ struct RootView: View {
                 TranscriptRow(transcript: transcript)
                     .contextMenu {
                         if transcript.status == .done || transcript.status == .failed {
-                            Button("Transcribe Again") { model.retry(transcript.id!) }
+                            Button("Transcribe Again") { model.retry(transcript) }
                         }
-                        Button("Move to Trash", role: .destructive) { model.delete(transcript) }
+                        Button("Delete…", role: .destructive) { model.delete(transcript) }
                             .disabled(transcript.status == .recording)
                     }
             }

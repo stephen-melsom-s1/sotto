@@ -64,7 +64,7 @@ struct TranscriptView: View {
         case .failed:
             ContentUnavailableView {
                 Label("Couldn't transcribe this", systemImage: "exclamationmark.triangle")
-            } description: { Text(transcript.error ?? "") } actions: { Button("Try Again") { model.retry(id) } }
+            } description: { Text(transcript.error ?? "") } actions: { Button("Try Again") { model.retry(transcript) } }
         case .done:
             segments(detail)
                 .safeAreaInset(edge: .bottom, spacing: 0) {

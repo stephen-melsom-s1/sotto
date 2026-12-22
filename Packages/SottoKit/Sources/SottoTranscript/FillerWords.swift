@@ -8,7 +8,9 @@ public enum FillerWords {
         var result: [String] = []
         var capitalizeNext = false
         for word in text.split(whereSeparator: \.isWhitespace).map(String.init) {
-            guard fillers.contains(word.lowercased().filter(\.isLetter)) else {
+            let bare = word.trimmingCharacters(in: .punctuationCharacters)
+            // "ER" and "10mm" are not fillers.
+            guard fillers.contains(bare.lowercased()), bare != bare.uppercased() else {
                 result.append(capitalizeNext ? word.prefix(1).uppercased() + word.dropFirst() : word)
                 capitalizeNext = false
                 continue

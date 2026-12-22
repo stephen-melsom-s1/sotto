@@ -12,6 +12,7 @@ import SottoStore
     private let folder: URL
     private var recording: (id: Int64, recorder: MeetingRecorder)?
     private var isStarting = false
+    private var activity: (any NSObjectProtocol)?
 
     var isRecording: Bool { since != nil }
 
@@ -45,6 +46,9 @@ import SottoStore
                 microphonePath: microphone.path(percentEncoded: false)))
             recording = (transcript.id!, recorder)
             since = now
+            // Nobody touches the Mac during a long call, so it would fall asleep.
+            activity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .idleSystemSleepDisabled], reason: "Recording a meeting")
             onChange(transcript.id!)
         } catch {
             self.error = error.localizedDescription
@@ -55,6 +59,8 @@ import SottoStore
         guard let (id, recorder) = recording else { return }
         recording = nil
         since = nil
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
         do {
             let summary = try recorder.stop()
             if summary.system.peak == 0 {
