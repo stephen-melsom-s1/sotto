@@ -1,4 +1,5 @@
 import AppKit
+import SottoAI
 import SottoExport
 import SottoStore
 
@@ -7,6 +8,7 @@ import SottoStore
 /// - `SOTTO_SELF_TEST`: where to write the report.
 /// - `SOTTO_SELF_TEST_FILES`: files to transcribe, one per line. Without it, records five seconds instead.
 /// - `SOTTO_SELF_TEST_DICTATION`: dictate for five seconds instead, without typing the result anywhere.
+/// - `SOTTO_SELF_TEST_AI`: also summarize the first transcript. Choose the provider with `--args -aiProvider ollama …`.
 /// - `SOTTO_SELF_TEST_STAY`: keep the app open afterwards.
 ///
 /// Not command-line arguments: AppKit takes those for documents to open, and then no window appears.
@@ -44,6 +46,14 @@ enum SelfTest {
                 if let detail = try model.store.fetchDetail(of: transcript.id!) {
                     lines.append(TranscriptExporter.prompt(segments: detail.exportSegments))
                 }
+            }
+            if environment["SOTTO_SELF_TEST_AI"] != nil, let id = try model.store.fetchTranscripts().first?.id,
+                let detail = try model.store.fetchDetail(of: id)
+            {
+                let assistant = Assistant()
+                assistant.run(.builtIn[0], on: detail, preferences: model.preferences, store: model.store)
+                while assistant.isBusy { try await Task.sleep(for: .milliseconds(100)) }
+                lines.append("summary: \(try model.store.fetchDetail(of: id)?.outputs.first?.text ?? "none") \(assistant.error ?? "")")
             }
         } catch { lines.append("error: \(error.localizedDescription)") }
         try? lines.joined(separator: "\n").appending("\n").write(to: report, atomically: true, encoding: .utf8)

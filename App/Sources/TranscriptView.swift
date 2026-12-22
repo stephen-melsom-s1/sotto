@@ -12,6 +12,7 @@ struct TranscriptView: View {
     @State private var player = Player()
     @State private var renaming: Speaker?
     @State private var newName = ""
+    @AppStorage("showsAssistant") private var showsAssistant = false
 
     var body: some View {
         Group {
@@ -72,7 +73,15 @@ struct TranscriptView: View {
                 .navigationTitle(Binding(
                     get: { transcript.title },
                     set: { title in if !title.isEmpty { model.attempt { try model.store.rename(id, to: title) } } }))
-                .toolbar { ExportMenu(model: model, detail: detail) }
+                .toolbar {
+                    ExportMenu(model: model, detail: detail)
+                    Button("Assistant", systemImage: "sparkles") { showsAssistant.toggle() }
+                        .help("Summaries and chat")
+                        .keyboardShortcut("i", modifiers: [.command, .option])
+                }
+                .inspector(isPresented: $showsAssistant) {
+                    AssistantPanel(model: model, detail: detail).inspectorColumnWidth(min: 280, ideal: 340, max: 520)
+                }
         }
     }
 

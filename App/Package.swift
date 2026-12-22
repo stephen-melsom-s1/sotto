@@ -5,13 +5,13 @@ import PackageDescription
 let package = Package(
     name: "Sotto",
     platforms: [.macOS(.v26)],
-    dependencies: [.package(path: "../Packages/SottoKit")],
+    dependencies: [.package(path: "../Packages/SottoKit"), .package(path: "../Packages/SottoAI")],
     targets: [
         .executableTarget(
             name: "Sotto",
             dependencies: ["SottoTranscript", "SottoSpeech", "SottoStore", "SottoExport", "SottoCapture"].map {
                 .product(name: $0, package: "SottoKit")
-            },
+            } + [.product(name: "SottoAI", package: "SottoAI")],
             path: "Sources",
             swiftSettings: [.defaultIsolation(MainActor.self)])
     ]
