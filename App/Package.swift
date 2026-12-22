@@ -9,7 +9,9 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Sotto",
-            dependencies: [.product(name: "SottoCapture", package: "SottoKit")],
+            dependencies: ["SottoTranscript", "SottoSpeech", "SottoStore", "SottoExport", "SottoCapture"].map {
+                .product(name: $0, package: "SottoKit")
+            },
             path: "Sources",
             swiftSettings: [.defaultIsolation(MainActor.self)])
     ]

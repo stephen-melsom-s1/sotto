@@ -1,3 +1,4 @@
+import AVFoundation
 import FluidAudio
 import Foundation
 
@@ -10,7 +11,9 @@ public enum AudioDecodingError: LocalizedError {
         switch self {
         case .unreadable(let path): "There is no readable file at \(path)"
         case .ffmpegMissing(let file): "\(file) needs ffmpeg to open. Install it with: brew install ffmpeg"
-        case .ffmpegFailed(let message): "ffmpeg could not read the file: \(message)"
+        case .ffmpegFailed(let message):
+            // The last line is the summary; the rest is for people debugging ffmpeg.
+            "This file has no audio Sotto can read. (\(message.split(separator: "\n").last ?? "ffmpeg failed"))"
         }
     }
 }
@@ -32,20 +35,35 @@ public enum AudioDecoder {
     }
 
     static func ffmpegSamples(of url: URL) throws -> [Float] {
-        // Apps launched from Finder don't inherit the shell's PATH.
-        let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
-        guard let ffmpeg = candidates.first(where: FileManager.default.isExecutableFile) else {
-            throw AudioDecodingError.ffmpegMissing(url.lastPathComponent)
-        }
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("sotto-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: output) }
+        try ffmpeg(url, to: output, options: ["-ac", "1", "-ar", String(sampleRate)])
+        return try AudioConverter().resampleAudioFile(output)
+    }
 
+    /// Whether macOS can play the file itself.
+    public static func isPlayable(_ url: URL) async throws -> Bool {
+        let asset = AVURLAsset(url: url)
+        guard let playable = try? await asset.load(.isPlayable), playable else { return false }
+        return try await !asset.loadTracks(withMediaType: .audio).isEmpty
+    }
+
+    /// Makes a playable .m4a of the file's audio.
+    @concurrent public static func convert(_ url: URL, to output: URL) async throws {
+        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ffmpeg(url, to: output, options: ["-c:a", "aac"])
+    }
+
+    private static func ffmpeg(_ input: URL, to output: URL, options: [String]) throws {
+        // Apps launched from Finder don't inherit the shell's PATH.
+        let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+        guard let executable = candidates.first(where: FileManager.default.isExecutableFile) else {
+            throw AudioDecodingError.ffmpegMissing(input.lastPathComponent)
+        }
         let process = Process()
         let errors = Pipe()
-        process.executableURL = URL(fileURLWithPath: ffmpeg)
-        process.arguments = [
-            "-nostdin", "-v", "error", "-i", url.path, "-vn", "-ac", "1", "-ar", String(sampleRate), output.path,
-        ]
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = ["-nostdin", "-v", "error", "-y", "-i", input.path, "-vn"] + options + [output.path]
         process.standardError = errors
         try process.run()
         let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
@@ -53,6 +71,5 @@ public enum AudioDecoder {
         guard process.terminationStatus == 0 else {
             throw AudioDecodingError.ffmpegFailed(message.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        return try AudioConverter().resampleAudioFile(output)
     }
 }
