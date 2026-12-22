@@ -55,6 +55,28 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static weak var recorder: RecorderModel?
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let center = NotificationCenter.default
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
+            center.addObserver(self, selector: #selector(windowsChanged), name: name, object: nil)
+        }
+    }
+
+    /// Waits a turn, because a closing window still counts as visible.
+    @objc private func windowsChanged() { Task { updateDockIcon() } }
+
+    /// Shows the Dock icon only while there is a window, so Sotto otherwise lives in the menu bar.
+    private func updateDockIcon() {
+        guard !NSApp.isHidden else { return }
+        // Leaves out the dictation overlay and the menu bar item.
+        let hasWindow = NSApp.windows.contains { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }
+        let policy: NSApplication.ActivationPolicy = hasWindow ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        // Without a Dock icon, macOS opens windows behind the app in front.
+        if hasWindow { NSApp.activate() }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let recorder = Self.recorder, recorder.isRecording else { return .terminateNow }
         guard AppModel.confirm(

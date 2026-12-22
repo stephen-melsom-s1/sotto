@@ -67,8 +67,27 @@ enum SelfTest {
             window.isReleasedWhenClosed = false
             window.makeKeyAndOrderFront(nil)
         }
+        // Its own task, because closing the window cancels this one.
+        lines.append(await Task { await dockIcon() }.value)
         try? lines.joined(separator: "\n").appending("\n").write(to: report, atomically: true, encoding: .utf8)
         if environment["SOTTO_SELF_TEST_STAY"] == nil { NSApp.terminate(nil) }
+    }
+
+    /// Closes the main window and opens the app again, as from Finder or Spotlight.
+    private static func dockIcon() async -> String {
+        func state() -> String { NSApp.activationPolicy() == .regular ? "shown" : "hidden" }
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.contains("main") == true }) else {
+            return "dock icon: main window not found"
+        }
+        let open = state()
+        window.performClose(nil)
+        try? await Task.sleep(for: .seconds(1))
+        let closed = state()
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = false
+        _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+        try? await Task.sleep(for: .seconds(1))
+        return "dock icon: \(open) with a window, \(closed) without, \(state()) when opened again (window visible: \(window.isVisible))"
     }
 
     /// Selects each sidebar row as a click would. SwiftUI ignores clicks, without a warning, if the row and selection types differ.
