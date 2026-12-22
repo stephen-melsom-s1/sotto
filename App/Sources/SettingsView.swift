@@ -45,14 +45,10 @@ private struct DictationSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Dictate into any app", isOn: $preferences.dictationEnabled)
-                    .onChange(of: preferences.dictationEnabled) { dictation.applyPreferences() }
+                Toggle("Dictate into any app", isOn: Binding(get: { preferences.dictationEnabled }, set: dictation.setEnabled))
                 if dictation.needsPermission {
                     LabeledContent {
-                        Button("Open Settings") {
-                            NSWorkspace.shared.open(
-                                URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-                        }
+                        Button("Open Settings") { Dictation.openAccessibilitySettings() }
                     } label: {
                         Label("Allow Sotto under Accessibility so it can see the key and type for you.", systemImage: "exclamationmark.triangle")
                     }

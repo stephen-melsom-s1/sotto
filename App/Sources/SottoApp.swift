@@ -91,6 +91,13 @@ struct MenuBarMenu: View {
         RecordButton(recorder: model.recorder)
         if let error = model.recorder.error { Text(error) }
         Divider()
+        Toggle(
+            "Dictation (hold \(model.preferences.dictationKey.name))",
+            isOn: Binding(get: { model.preferences.dictationEnabled }, set: model.dictation.setEnabled))
+        if model.dictation.needsPermission {
+            Button("Allow Accessibility Access for Dictation…") { Dictation.openAccessibilitySettings() }
+        }
+        Divider()
         Button("Open Sotto") {
             openWindow(id: "main")
             NSApp.activate()

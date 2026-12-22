@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import OSLog
 import SottoAI
 import SottoCapture
 import SottoSpeech
@@ -21,7 +22,8 @@ import SwiftUI
     /// Dictation is on but macOS doesn't let Sotto see the key or type yet.
     private(set) var needsPermission = false
 
-    private let preferences: Preferences
+    let preferences: Preferences
+    private let log = Logger(subsystem: "com.stephenmelsom.sotto", category: "dictation")
     /// Its own copy of the model, so dictating never waits for a long file.
     private let transcriber = Transcriber()
     @ObservationIgnored private let overlay = DictationOverlay()
@@ -41,8 +43,16 @@ import SwiftUI
         applyPreferences()
     }
 
-    /// Call after dictation is turned on or off.
-    func applyPreferences() {
+    func setEnabled(_ isEnabled: Bool) {
+        preferences.dictationEnabled = isEnabled
+        applyPreferences()
+    }
+
+    static func openAccessibilitySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    private func applyPreferences() {
         setup?.cancel()
         cancel()  // Without the monitors, letting go of the key wouldn't stop it.
         monitors.forEach(NSEvent.removeMonitor)
@@ -53,6 +63,7 @@ import SwiftUI
             // Shows the system prompt only if permission is missing.
             if !AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) {
                 needsPermission = true
+                log.notice("waiting for Accessibility permission")
                 while !AXIsProcessTrusted() {
                     try? await Task.sleep(for: .seconds(1))
                     if Task.isCancelled { return }
@@ -81,6 +92,7 @@ import SwiftUI
             return event
         }
         monitors = [global, local].compactMap { $0 }
+        log.notice("listening for \(self.preferences.dictationKey.rawValue, privacy: .public), \(self.monitors.count) monitors")
     }
 
     private func handle(_ event: NSEvent) {
@@ -113,6 +125,7 @@ import SwiftUI
             }
             session = Session(microphone: microphone, buffer: buffer, started: .now, preview: preview)
             state = .listening
+            log.notice("started")
         } catch { show(error.localizedDescription) }
     }
 
@@ -133,6 +146,8 @@ import SwiftUI
         session.preview.cancel()
         do {
             var words = try await words(in: session.buffer)
+            // Never the words themselves.
+            log.notice("heard \(words.count) characters")
             guard !words.isEmpty else { return show("Didn't catch anything") }
             text = words
             if let cleanup = preferences.dictationCleanup { words = await cleanedUp(words, by: cleanup) }
@@ -178,6 +193,7 @@ import SwiftUI
     }
 
     private func show(_ message: String) {
+        log.notice("message: \(message, privacy: .public)")
         state = .message(message)
         Task {
             try? await Task.sleep(for: .seconds(3))

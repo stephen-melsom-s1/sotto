@@ -23,7 +23,12 @@ struct RootView: View {
                 if transcripts.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) }
             }
             .searchable(text: $search, placement: .sidebar, prompt: "Search transcripts")
-            .safeAreaInset(edge: .bottom) { ModelStatus(model: model) }
+            .safeAreaInset(edge: .bottom) {
+                VStack(alignment: .leading, spacing: 0) {
+                    DictationStatus(dictation: model.dictation)
+                    ModelStatus(model: model)
+                }
+            }
             .navigationSplitViewColumnWidth(min: 220, ideal: 270)
         } detail: {
             if let id = model.selection {
@@ -107,6 +112,33 @@ private struct TranscriptRow: View {
         case .done:
             let length = transcript.duration.map { Duration.seconds($0).formatted(.time(pattern: $0 >= 3600 ? .hourMinuteSecond : .minuteSecond)) }
             return [date, length].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+}
+
+/// Points out that dictation is off or can't work yet; otherwise the key just does nothing.
+private struct DictationStatus: View {
+    let dictation: Dictation
+    @AppStorage("hidesDictationHint") private var isHidden = false
+
+    var body: some View {
+        if dictation.needsPermission {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Dictation needs permission", systemImage: "exclamationmark.triangle.fill").font(.callout.bold())
+                Text("Turn on Sotto under Privacy & Security ▸ Accessibility.").font(.caption).foregroundStyle(.secondary)
+                Button("Open System Settings") { Dictation.openAccessibilitySettings() }
+            }
+            .padding(12)
+        } else if !dictation.preferences.dictationEnabled, !isHidden {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Dictation is off", systemImage: "mic.slash").font(.callout.bold())
+                Text("Hold \(dictation.preferences.dictationKey.name) and talk to type in any app.").font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button("Turn On") { dictation.setEnabled(true) }
+                    Button("Not Now") { isHidden = true }.buttonStyle(.borderless)
+                }
+            }
+            .padding(12)
         }
     }
 }
