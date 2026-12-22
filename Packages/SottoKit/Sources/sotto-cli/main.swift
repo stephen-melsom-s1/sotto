@@ -1,5 +1,6 @@
 import Foundation
 import SottoSpeech
+import SottoTranscript
 
 let usage = "usage: sotto-cli transcribe <file> [--no-speakers] [--sequential] [--json]\n"
 

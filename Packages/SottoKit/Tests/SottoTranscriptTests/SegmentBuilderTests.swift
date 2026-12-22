@@ -1,6 +1,6 @@
 import Testing
 
-@testable import SottoSpeech
+@testable import SottoTranscript
 
 struct SegmentBuilderTests {
     private func words(_ texts: String..., from start: Double = 0) -> [Word] {

@@ -1,58 +1,72 @@
 import AVFoundation
 import CoreAudio
 
-public enum CaptureError: LocalizedError {
-    case coreAudio(String, OSStatus)
-    case unsupportedFormat
-    case noMicrophone
-    case microphoneDenied
+/// Records what every app plays, through a Core Audio process tap.
+@MainActor
+final class SystemAudioRecorder {
+    private let writer: TrackWriter
+    private var capture: TapCapture?
+    private var deviceListener: AudioObjectPropertyListenerBlock?
 
-    public var errorDescription: String? {
-        switch self {
-        case .coreAudio(let step, let status): "Could not \(step) (Core Audio error \(status))"
-        case .unsupportedFormat: "The audio device uses a format Sotto can't record"
-        case .noMicrophone: "No microphone is available"
-        case .microphoneDenied: "Sotto isn't allowed to use the microphone"
+    private static var defaultOutput = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+
+    init(url: URL, start: UInt64) throws {
+        writer = try TrackWriter(url: url, start: start)
+        capture = try TapCapture(writer: writer)
+
+        // The tap follows the output device it started on, so start over when the user switches, say to AirPods.
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.restart() }
         }
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutput, .main, listener)
+        deviceListener = listener
+    }
+
+    func stop() throws -> TrackSummary {
+        if let deviceListener {
+            AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutput, .main, deviceListener)
+        }
+        deviceListener = nil
+        capture?.stop()
+        capture = nil
+        return try writer.finish()
+    }
+
+    private func restart() {
+        guard deviceListener != nil else { return }
+        capture?.stop()
+        capture = try? TapCapture(writer: writer)
     }
 }
 
-/// Records what every other app plays, through a Core Audio process tap.
-public final class SystemAudioRecorder {
+/// One tap and the private aggregate device it is read through.
+private final class TapCapture {
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var ioProc: AudioDeviceIOProcID?
-    private var writer: TrackWriter?
-    private var sampleRate = 0.0
     private let queue = DispatchQueue(label: "sotto.system-audio", qos: .userInitiated)
 
-    public init() {}
-
-    deinit { tearDown() }
-
-    public func start(writingTo url: URL) throws {
+    init(writer: TrackWriter) throws {
         do {
-            try startCapture(writingTo: url)
+            try start(writer)
         } catch {
-            tearDown()
+            stop()
             throw error
         }
     }
 
-    public func stop() throws -> TrackSummary? {
-        tearDown()
-        defer { writer = nil }
-        return try writer?.finish(sampleRate: sampleRate)
-    }
+    deinit { stop() }
 
-    private func startCapture(writingTo url: URL) throws {
+    private func start(_ writer: TrackWriter) throws {
         let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
         description.name = "Sotto"
         description.isPrivate = true
         description.muteBehavior = .unmuted
         try check(AudioHardwareCreateProcessTap(description, &tap), "tap the system audio")
 
-        // A tap can only be read through an aggregate device.
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Sotto",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
@@ -72,19 +86,16 @@ public final class SystemAudioRecorder {
         try check(AudioObjectGetPropertyData(tap, &address, 0, nil, &size, &stream), "read the audio format")
         guard let format = AVAudioFormat(streamDescription: &stream) else { throw CaptureError.unsupportedFormat }
 
-        let writer = try TrackWriter(url: url, format: format)
-        self.writer = writer
-        sampleRate = format.sampleRate
         // Core Audio calls this on `queue`, so writing to disk here doesn't block the audio thread.
-        let block: AudioDeviceIOBlock = { @Sendable _, input, _, _, _ in
+        let block: AudioDeviceIOBlock = { @Sendable _, input, time, _, _ in
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input) else { return }
-            writer.append(buffer)
+            writer.append(buffer, hostTime: time.pointee.mHostTime)
         }
         try check(AudioDeviceCreateIOProcIDWithBlock(&ioProc, device, queue, block), "read from the recording device")
         try check(AudioDeviceStart(device, ioProc), "start recording system audio")
     }
 
-    private func tearDown() {
+    func stop() {
         if let ioProc {
             AudioDeviceStop(device, ioProc)
             AudioDeviceDestroyIOProcID(device, ioProc)
