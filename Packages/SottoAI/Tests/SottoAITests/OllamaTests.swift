@@ -105,7 +105,7 @@ struct OllamaTests {
         #expect(request.hasPrefix("POST /api/chat "))
         #expect(request.contains(#""role":"system""#))
         #expect(request.contains(#""truncate":false"#))
-        #expect(request.contains(#""num_ctx":8192"#))
+        #expect(request.contains(#""num_ctx":32768"#))
     }
 
     @Test func `a reply cut off by the length limit fails after its text`() async throws {
@@ -168,8 +168,11 @@ struct OllamaTests {
         try await waitUntil { server.clientClosed.withLock { $0 } }
     }
 
-    @Test(arguments: [(0, 8192), (12_288, 8192), (12_291, 16_384), (300_000, 131_072)])
-    func `asks for enough context`(characters: Int, tokens: Int) {
-        #expect(ChatRequest.contextLength(characters: characters) == tokens)
+    @Test func `sends the chosen context size`() async throws {
+        let server = try StubServer(body: #"{"message":{"content":"a"},"done":true,"done_reason":"stop"}"# + "\n")
+        let url = try await server.start()
+        let provider = OllamaProvider(model: "m", baseURL: url, contextTokens: 65536)
+        _ = try await collect(provider.stream(system: "S", messages: question))
+        #expect(String(decoding: server.request.withLock { $0 }, as: UTF8.self).contains(#""options":{"num_ctx":65536}"#))
     }
 }
