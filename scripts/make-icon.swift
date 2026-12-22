@@ -13,14 +13,14 @@ func draw(_ pixels: Int) -> Data {
     let tile = NSBezierPath(
         roundedRect: NSRect(x: 100 * scale, y: 100 * scale, width: 824 * scale, height: 824 * scale), xRadius: 185 * scale, yRadius: 185 * scale)
     NSGradient(
-        starting: NSColor(red: 0.36, green: 0.30, blue: 0.86, alpha: 1), ending: NSColor(red: 0.13, green: 0.10, blue: 0.38, alpha: 1))!
+        starting: NSColor(srgbRed: 0.17, green: 0.18, blue: 0.21, alpha: 1), ending: NSColor(srgbRed: 0.06, green: 0.07, blue: 0.09, alpha: 1))!
         .draw(in: tile, angle: -90)
     // A waveform that fades to a whisper.
-    let heights: [CGFloat] = [180, 420, 300, 210, 130, 80, 50]
+    let heights: [CGFloat] = [240, 520, 340, 180, 84]
     for (index, height) in heights.enumerated() {
-        NSColor.white.withAlphaComponent(1 - CGFloat(index) * 0.09).setFill()
-        let bar = NSRect(x: (232 + CGFloat(index) * 84) * scale, y: (512 - height / 2) * scale, width: 50 * scale, height: height * scale)
-        NSBezierPath(roundedRect: bar, xRadius: 25 * scale, yRadius: 25 * scale).fill()
+        NSColor(srgbRed: 1, green: 0.71, blue: 0.33, alpha: 1 - CGFloat(index) * 0.1).setFill()
+        let bar = NSRect(x: (214 + CGFloat(index) * 128) * scale, y: (512 - height / 2) * scale, width: 84 * scale, height: height * scale)
+        NSBezierPath(roundedRect: bar, xRadius: 42 * scale, yRadius: 42 * scale).fill()
     }
     return bitmap.representation(using: .png, properties: [:])!
 }
